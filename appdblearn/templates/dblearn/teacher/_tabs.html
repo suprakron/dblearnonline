@@ -1,0 +1,2 @@
+{% load ui %}<div class="head"><div><h1>{{ room.name }}</h1><p>{{ room.term }} {{ room.get_research_group_display }}</p></div></div>
+<nav class="tabs" aria-label="ส่วนของห้อง"><a href="{% url 't_room' room.pk %}"{% if tab == "open" %} class="on"{% endif %}>เปิดเรียนและสอบ</a><a href="{% url 't_students' room.pk %}"{% if tab == "students" %} class="on"{% endif %}>นักเรียน</a><a href="{% url 't_grading' room.pk %}"{% if tab == "grading" %} class="on"{% endif %}>ตรวจงาน</a><a href="{% url 't_report' room.pk %}"{% if tab == "report" %} class="on"{% endif %}>รายงาน</a></nav>

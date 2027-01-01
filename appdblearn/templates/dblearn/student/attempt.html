@@ -1,0 +1,8 @@
+{% load static ui %}<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ title }} · DB Learning Online</title><link rel="stylesheet" href="{% static 'css/app.css' %}"></head><body>
+<header class="exambar"><h1 style="font-size:1.2rem">{{ title }}</h1><span id="save" role="status">บันทึกคำตอบอัตโนมัติ</span><span><span class="sr">เวลาที่เหลือ</span><span class="timer" id="time">--:--</span></span></header>
+<main class="exam" id="exam" data-save="{% url 'save_answers' attempt.pk %}" data-home="{% url 'attempt' attempt.pk %}">
+<section class="card"><p class="muted" id="qno"></p><div class="qtext" id="q"></div><img id="qimg" alt="ภาพประกอบคำถาม" hidden><div id="choices" role="radiogroup" aria-labelledby="q"></div><div class="pager"><button class="btn plain" id="prev" type="button">{% icon "left" 18 %}ข้อก่อนหน้า</button><button class="btn main-action" id="nextq" type="button">ข้อถัดไป{% icon "right" 18 %}</button></div></section>
+<aside class="card"><p id="count" style="font-weight:600;margin-top:0"></p><div class="qnav"></div><form method="post" id="submit-form" action="{% url 'submit_attempt' attempt.pk %}" style="margin-top:18px">{% csrf_token %}<button class="btn" style="width:100%">ส่งข้อสอบ</button></form><p class="small"><a href="{% url 'contact' %}" target="_blank">แจ้งปัญหาทางเทคนิคกับครู</a></p></aside></main>
+<noscript><div class="note">เปิดใช้ JavaScript ก่อนทำข้อสอบ</div></noscript>
+{{ exam_data|json_script:"exam-data" }}<script src="{% static 'js/app.js' %}"></script><script src="{% static 'js/exam.js' %}"></script></body></html>

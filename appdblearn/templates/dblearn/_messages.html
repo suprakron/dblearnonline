@@ -1,0 +1,1 @@
+{% for message in messages %}<div class="note {% if message.tags == 'success' %}ok{% elif message.tags == 'info' %}warn{% endif %}" role="status">{{ message }}</div>{% endfor %}

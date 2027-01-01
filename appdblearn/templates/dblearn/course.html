@@ -1,0 +1,4 @@
+{% extends "dblearn/base.html" %}{% load ui %}{% block title %}รายวิชา{% endblock %}{% block main_class %}narrow{% if not role %} center{% endif %}{% endblock %}
+{% block content %}<div class="head"><div><h1>{{ course.course_name }}</h1><p>รหัสวิชา {{ course.course_code }} ระดับ ปวช. 2 สาขาวิชาเทคโนโลยีธุรกิจดิจิทัล เวลาเรียน {{ course.total_hours }} ชั่วโมง</p></div></div>
+<div class="card"><h2>คำอธิบายรายวิชา</h2>{{ course.course_description|paragraphs }}<h2 style="margin-top:20px">จุดประสงค์</h2>{{ course.course_objective|paragraphs }}</div>
+{% for l in lessons %}<div class="card"><h2>หน่วยที่ {{ l.lesson_no }} {{ l.lesson_title }}</h2><p>{{ l.outcome }}</p><p><b>เกณฑ์จบหน่วย</b> {{ l.completion_criteria }}</p><p class="muted">{{ l.study_duration }} นาที</p></div>{% endfor %}{% endblock %}

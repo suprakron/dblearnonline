@@ -1,810 +1,566 @@
-from django.db import models
-from django.contrib.auth.models import AbstractUser
+import secrets
+import uuid
+from datetime import timedelta
+
 from django.conf import settings
-from django.core.validators import MinValueValidator, MaxValueValidator
+from django.contrib.auth.models import AbstractUser, UserManager
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models
+from django.utils import timezone
 
 
-class TimeStampedModel(models.Model):
-    created_at = models.DateTimeField(auto_now_add=True, verbose_name="วันที่สร้าง")
-    updated_at = models.DateTimeField(auto_now=True, verbose_name="วันที่แก้ไข")
-
-    class Meta:
-        abstract = True
-
-
-class ActiveStatusChoices(models.TextChoices):
-    ACTIVE = "active", "ใช้งาน"
-    INACTIVE = "inactive", "ไม่ใช้งาน"
-    SUSPENDED = "suspended", "ระงับการใช้งาน"
-
-
-class UserRoleChoices(models.TextChoices):
+class Role(models.TextChoices):
     STUDENT = "student", "นักเรียน"
-    TEACHER = "teacher", "ครู"
+    TEACHER = "teacher", "ครูผู้สอน"
+    RESEARCHER = "researcher", "ผู้วิจัย"
     ADMIN = "admin", "ผู้ดูแลระบบ"
 
 
-class PublishStatusChoices(models.TextChoices):
-    DRAFT = "draft", "ฉบับร่าง"
-    PUBLISHED = "published", "เผยแพร่"
-    HIDDEN = "hidden", "ซ่อน"
-
-
-class GenderChoices(models.TextChoices):
-    MALE = "male", "ชาย"
-    FEMALE = "female", "หญิง"
-    OTHER = "other", "อื่น ๆ"
-
-
-class MenuTypeChoices(models.TextChoices):
-    MAIN = "main", "เมนูหลัก"
-    SUB = "sub", "เมนูย่อย"
-
-
-class QuizTypeChoices(models.TextChoices):
-    PRETEST = "pretest", "ก่อนเรียน"
-    POSTTEST = "posttest", "หลังเรียน"
-    PRACTICE = "practice", "แบบฝึกทบทวน"
-
-
-class AttemptStatusChoices(models.TextChoices):
-    IN_PROGRESS = "in_progress", "กำลังทำ"
-    SUBMITTED = "submitted", "ส่งแล้ว"
-    TIMEOUT = "timeout", "หมดเวลา"
-    CANCELLED = "cancelled", "ยกเลิก"
-
-
-class LessonProgressChoices(models.TextChoices):
-    NOT_STARTED = "not_started", "ยังไม่เรียน"
-    IN_PROGRESS = "in_progress", "กำลังเรียน"
-    COMPLETED = "completed", "เรียนจบ"
-
-
-class CommentStatusChoices(models.TextChoices):
+class AccountStatus(models.TextChoices):
     PENDING = "pending", "รออนุมัติ"
-    APPROVED = "approved", "อนุมัติ"
-    HIDDEN = "hidden", "ซ่อน"
+    RETURNED = "returned", "ส่งกลับให้แก้ไข"
+    ACTIVE = "active", "ใช้งาน"
+    SUSPENDED = "suspended", "ระงับการใช้งาน"
 
 
-class ReviewStatusChoices(models.TextChoices):
-    PENDING = "pending", "รอตรวจ"
-    CHECKED = "checked", "ตรวจแล้ว"
-    RETURNED = "returned", "ส่งกลับ"
+class ResearchGroup(models.TextChoices):
+    NONE = "none", "ไม่อยู่ในกลุ่มวิจัย"
+    EFFICIENCY = "efficiency", "กลุ่มหาประสิทธิภาพ"
+    EXPERIMENT = "experiment", "กลุ่มทดลอง"
+    INDIVIDUAL = "individual", "ทดลองรายบุคคล"
+    SMALL = "small", "ทดลองกลุ่มย่อย"
 
 
-class AlertRiskLevelChoices(models.TextChoices):
-    LOW = "low", "ต่ำ"
-    MEDIUM = "medium", "ปานกลาง"
-    HIGH = "high", "สูง"
-    CRITICAL = "critical", "วิกฤต"
-
-
-class AlertReviewStatusChoices(models.TextChoices):
-    NEW = "new", "ใหม่"
-    REVIEWING = "reviewing", "กำลังตรวจสอบ"
-    RESOLVED = "resolved", "ตรวจสอบแล้ว"
-
-
-class QuestionTypeChoices(models.TextChoices):
-    MULTIPLE_CHOICE = "multiple_choice", "ปรนัย"
-    TRUE_FALSE = "true_false", "ถูกผิด"
-    SHORT_ANSWER = "short_answer", "คำตอบสั้น"
+class AccountManager(UserManager):
+    def create_superuser(self, username, email=None, password=None, **extra):
+        extra.setdefault("role", Role.ADMIN)
+        return super().create_superuser(username, email, password, **extra)
 
 
 class CustomUser(AbstractUser):
-    prefix = models.CharField(max_length=20, blank=True, verbose_name="คำนำหน้า")
-    display_name = models.CharField(max_length=150, blank=True, verbose_name="ชื่อที่แสดง")
-    phone = models.CharField(max_length=20, blank=True, verbose_name="เบอร์โทร")
-    profile_image = models.ImageField(upload_to="profiles/", blank=True, null=True, verbose_name="รูปโปรไฟล์")
-    role = models.CharField(
-        max_length=20,
-        choices=UserRoleChoices.choices,
-        default=UserRoleChoices.STUDENT,
-        verbose_name="บทบาทผู้ใช้",
-    )
-    status = models.CharField(
-        max_length=20,
-        choices=ActiveStatusChoices.choices,
-        default=ActiveStatusChoices.ACTIVE,
-        verbose_name="สถานะการใช้งาน",
-    )
+    prefix = models.CharField("คำนำหน้า", max_length=20, blank=True)
+    role = models.CharField("บทบาทหลัก", max_length=20, choices=Role.choices, default=Role.STUDENT)
+    # ครูคนเดียวถือได้หลายบทบาท แต่ใช้สิทธิ์ทีละบทบาท (ดู middleware.RoleMiddleware)
+    also_admin = models.BooleanField("เป็นผู้ดูแลระบบด้วย", default=False)
+    also_researcher = models.BooleanField("เป็นผู้วิจัยด้วย", default=False)
+    status = models.CharField("สถานะ", max_length=20, choices=AccountStatus.choices, default=AccountStatus.ACTIVE)
+    review_note = models.CharField("เหตุผลที่ส่งกลับ", max_length=500, blank=True)
+    email_verified = models.BooleanField("ยืนยันอีเมลแล้ว", default=False)
 
-    def __str__(self) -> str:
-        return self.display_name or self.get_full_name() or self.username
+    objects = AccountManager()
+
+    def __str__(self):
+        return f"{self.prefix}{self.get_full_name()}".strip() or self.username
+
+    @property
+    def roles(self):
+        roles = [self.role]
+        if self.role != Role.STUDENT:
+            if self.also_researcher and Role.RESEARCHER not in roles:
+                roles.append(Role.RESEARCHER)
+            if self.also_admin and Role.ADMIN not in roles:
+                roles.append(Role.ADMIN)
+        return roles
 
 
-class StudentProfile(TimeStampedModel):
-    user = models.OneToOneField(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
-        related_name="student_profile",
-        verbose_name="ผู้ใช้",
-    )
-    student_code = models.CharField(max_length=50, unique=True, verbose_name="รหัสนักเรียน")
-    education_level = models.CharField(max_length=50, blank=True, verbose_name="ระดับชั้น")
-    class_room = models.CharField(max_length=50, blank=True, verbose_name="ห้อง")
-    department = models.CharField(max_length=100, blank=True, verbose_name="สาขาวิชา")
-    academic_year = models.CharField(max_length=20, blank=True, verbose_name="ปีการศึกษา")
-    student_number = models.CharField(max_length=20, blank=True, verbose_name="เลขที่")
-    birth_date = models.DateField(blank=True, null=True, verbose_name="วันเกิด")
-    gender = models.CharField(
-        max_length=20,
-        choices=GenderChoices.choices,
-        blank=True,
-        verbose_name="เพศ",
-    )
-    guardian_phone = models.CharField(max_length=20, blank=True, verbose_name="เบอร์ผู้ปกครอง/ฉุกเฉิน")
+class ClassRoom(models.Model):
+    name = models.CharField("ชื่อห้อง", max_length=80, unique=True)
+    term = models.CharField("ภาคเรียน", max_length=20, blank=True)
+    teacher = models.ForeignKey(settings.AUTH_USER_MODEL, models.SET_NULL, null=True, blank=True,
+                                related_name="classrooms", verbose_name="ครูประจำห้อง")
+    research_group = models.CharField("กลุ่มวิจัยของห้อง", max_length=20, choices=ResearchGroup.choices,
+                                      default=ResearchGroup.NONE)
 
     class Meta:
-        verbose_name = "ข้อมูลนักเรียน"
-        verbose_name_plural = "ข้อมูลนักเรียน"
+        ordering = ["name"]
 
-    def __str__(self) -> str:
-        return f"{self.student_code} - {self.user}"
+    def __str__(self):
+        return self.name
 
 
-class TeacherProfile(TimeStampedModel):
-    user = models.OneToOneField(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
-        related_name="teacher_profile",
-        verbose_name="ผู้ใช้",
-    )
-    teacher_name = models.CharField(max_length=255, verbose_name="ชื่อ-นามสกุล")
-    position = models.CharField(max_length=100, blank=True, verbose_name="ตำแหน่ง")
-    department = models.CharField(max_length=100, blank=True, verbose_name="แผนกวิชา")
-    teacher_image = models.ImageField(upload_to="teachers/", blank=True, null=True, verbose_name="รูปภาพ")
-    contact_info = models.TextField(blank=True, verbose_name="ช่องทางติดต่อ")
-    facebook_url = models.URLField(blank=True, verbose_name="Facebook")
-    line_id = models.CharField(max_length=100, blank=True, verbose_name="Line")
-    email_contact = models.EmailField(blank=True, verbose_name="Email ติดต่อ")
-    website_url = models.URLField(blank=True, verbose_name="เว็บไซต์")
+class RosterEntry(models.Model):
+    """รายชื่อที่ครูนำเข้า ใช้เทียบตอนอนุมัติบัญชี"""
+    classroom = models.ForeignKey(ClassRoom, models.CASCADE, related_name="roster")
+    student_code = models.CharField("รหัสนักเรียน", max_length=30, unique=True)
+    prefix = models.CharField(max_length=20, blank=True)
+    first_name = models.CharField(max_length=150)
+    last_name = models.CharField(max_length=150)
+    research_group = models.CharField(max_length=20, choices=ResearchGroup.choices, default=ResearchGroup.NONE)
 
     class Meta:
-        verbose_name = "ข้อมูลครู"
-        verbose_name_plural = "ข้อมูลครู"
-
-    def __str__(self) -> str:
-        return self.teacher_name
+        ordering = ["student_code"]
 
 
-class Course(TimeStampedModel):
-    course_code = models.CharField(max_length=50, unique=True, verbose_name="รหัสวิชา")
-    course_name = models.CharField(max_length=255, verbose_name="ชื่อวิชา")
-    course_description = models.TextField(blank=True, verbose_name="คำอธิบายรายวิชา")
-    course_objective = models.TextField(blank=True, verbose_name="วัตถุประสงค์รายวิชา")
-    total_hours = models.PositiveIntegerField(default=0, verbose_name="จำนวนชั่วโมง")
-    credit_unit = models.DecimalField(max_digits=4, decimal_places=1, default=0, verbose_name="หน่วยกิต")
-    cover_image = models.ImageField(upload_to="courses/", blank=True, null=True, verbose_name="รูปปกวิชา")
-    main_teacher = models.ForeignKey(
-        TeacherProfile,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="courses",
-        verbose_name="ผู้สอนหลัก",
-    )
-    publish_status = models.CharField(
-        max_length=20,
-        choices=PublishStatusChoices.choices,
-        default=PublishStatusChoices.DRAFT,
-        verbose_name="สถานะเผยแพร่",
-    )
+def new_research_code():
+    while True:
+        code = "S-" + "".join(secrets.choice("23456789ABCDEFGHJKLMNPQRSTUVWXYZ") for _ in range(6))
+        if not StudentProfile.objects.filter(research_code=code).exists():
+            return code
+
+
+class StudentProfile(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, models.CASCADE, related_name="student_profile")
+    student_code = models.CharField("รหัสนักเรียน", max_length=30, unique=True)
+    classroom = models.ForeignKey(ClassRoom, models.PROTECT, related_name="students", verbose_name="ห้องเรียน")
+    research_group = models.CharField("กลุ่มวิจัย", max_length=20, choices=ResearchGroup.choices,
+                                      default=ResearchGroup.NONE)
+    research_code = models.CharField("รหัสวิจัย", max_length=20, unique=True, default=new_research_code)
+    consent_at = models.DateTimeField("รับทราบการเก็บข้อมูลเมื่อ", null=True, blank=True)
+    anonymized_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        verbose_name = "รายวิชา"
-        verbose_name_plural = "รายวิชา"
-        ordering = ["course_code"]
+        ordering = ["student_code"]
 
-    def __str__(self) -> str:
-        return f"{self.course_code} - {self.course_name}"
+    def __str__(self):
+        return f"{self.student_code} {self.user}"
 
 
-class Menu(TimeStampedModel):
-    menu_name = models.CharField(max_length=100, verbose_name="ชื่อเมนู")
-    menu_type = models.CharField(
-        max_length=10,
-        choices=MenuTypeChoices.choices,
-        default=MenuTypeChoices.MAIN,
-        verbose_name="ประเภทเมนู",
-    )
-    parent_menu = models.ForeignKey(
-        "self",
-        on_delete=models.CASCADE,
-        null=True,
-        blank=True,
-        related_name="children",
-        verbose_name="เมนูแม่",
-    )
-    display_order = models.PositiveIntegerField(default=0, verbose_name="ลำดับการแสดงผล")
-    menu_path = models.CharField(max_length=255, blank=True, verbose_name="path/url")
-    menu_icon = models.CharField(max_length=100, blank=True, verbose_name="icon")
-    permission_role = models.CharField(max_length=20, blank=True, verbose_name="สิทธิ์การเข้าถึง")
-    menu_status = models.CharField(
-        max_length=20,
-        choices=PublishStatusChoices.choices,
-        default=PublishStatusChoices.PUBLISHED,
-        verbose_name="สถานะการใช้งาน",
-    )
+class AccountCode(models.Model):
+    """รหัสใช้ครั้งเดียวสำหรับเปิดใช้บัญชีหรือกู้บัญชี เก็บเฉพาะค่าแฮช"""
+    class Purpose(models.TextChoices):
+        ACTIVATE = "activate", "เปิดใช้บัญชี"
+        RECOVER = "recover", "กู้บัญชี"
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, models.CASCADE, related_name="account_codes")
+    purpose = models.CharField(max_length=10, choices=Purpose.choices)
+    code_hash = models.CharField(max_length=128, blank=True)
+    note = models.CharField("วิธีที่ครูยืนยันตัวตน", max_length=300, blank=True)
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, models.SET_NULL, null=True, related_name="+")
+    issued_by = models.ForeignKey(settings.AUTH_USER_MODEL, models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    used_at = models.DateTimeField(null=True, blank=True)
+    failed_count = models.PositiveSmallIntegerField(default=0)
 
     class Meta:
-        verbose_name = "เมนู"
-        verbose_name_plural = "เมนู"
-        ordering = ["display_order", "id"]
-
-    def __str__(self) -> str:
-        return self.menu_name
+        ordering = ["-created_at"]
 
 
-class Banner(TimeStampedModel):
-    banner_name = models.CharField(max_length=255, verbose_name="ชื่อแบนเนอร์")
-    banner_title = models.CharField(max_length=255, verbose_name="หัวข้อ")
-    banner_description = models.TextField(blank=True, verbose_name="รายละเอียด")
-    banner_image = models.ImageField(upload_to="banners/", verbose_name="รูปภาพ")
-    button_text = models.CharField(max_length=100, blank=True, verbose_name="ข้อความปุ่ม")
-    button_link = models.URLField(blank=True, verbose_name="ลิงก์ปลายทาง")
-    display_order = models.PositiveIntegerField(default=0, verbose_name="ลำดับการแสดง")
-    start_date = models.DateTimeField(blank=True, null=True, verbose_name="วันที่เริ่มแสดง")
-    end_date = models.DateTimeField(blank=True, null=True, verbose_name="วันที่สิ้นสุด")
-    publish_status = models.CharField(
-        max_length=20,
-        choices=PublishStatusChoices.choices,
-        default=PublishStatusChoices.DRAFT,
-        verbose_name="สถานะเผยแพร่",
-    )
+class Course(models.Model):
+    course_code = models.CharField("รหัสวิชา", max_length=50, unique=True)
+    course_name = models.CharField("ชื่อวิชา", max_length=255)
+    course_description = models.TextField("คำอธิบายรายวิชา", blank=True)
+    course_objective = models.TextField("จุดประสงค์รายวิชา", blank=True)
+    total_hours = models.PositiveIntegerField("ชั่วโมงเรียน", default=0)
 
-    class Meta:
-        verbose_name = "แบนเนอร์"
-        verbose_name_plural = "แบนเนอร์"
-        ordering = ["display_order", "-created_at"]
-
-    def __str__(self) -> str:
-        return self.banner_name
+    def __str__(self):
+        return f"{self.course_code} {self.course_name}"
 
 
-class Lesson(TimeStampedModel):
-    course = models.ForeignKey(
-        Course,
-        on_delete=models.CASCADE,
-        related_name="lessons",
-        verbose_name="รายวิชา",
-    )
-    lesson_no = models.PositiveIntegerField(verbose_name="ลำดับบทเรียน")
-    lesson_title = models.CharField(max_length=255, verbose_name="ชื่อบทเรียน")
-    lesson_description = models.TextField(blank=True, verbose_name="คำอธิบายบทเรียน")
-    lesson_content = models.TextField(blank=True, verbose_name="เนื้อหาหลัก")
-    thumbnail_image = models.ImageField(upload_to="lessons/thumbnails/", blank=True, null=True, verbose_name="รูปปก")
-    video_url = models.URLField(blank=True, verbose_name="ลิงก์วิดีโอ")
-    attachment_info = models.TextField(blank=True, verbose_name="ข้อมูลไฟล์เอกสารประกอบ")
-    display_order = models.PositiveIntegerField(default=0, verbose_name="ลำดับการแสดง")
-    study_duration = models.PositiveIntegerField(default=0, verbose_name="ระยะเวลาเรียน (นาที)")
-    publish_status = models.CharField(
-        max_length=20,
-        choices=PublishStatusChoices.choices,
-        default=PublishStatusChoices.DRAFT,
-        verbose_name="สถานะเผยแพร่",
-    )
+class Lesson(models.Model):
+    """หน่วยการเรียนรู้"""
+    course = models.ForeignKey(Course, models.CASCADE, related_name="lessons")
+    lesson_no = models.PositiveIntegerField("หน่วยที่", unique=True)
+    lesson_title = models.CharField("ชื่อหน่วย", max_length=255)
+    outcome = models.TextField("ผลลัพธ์การเรียนรู้", blank=True)
+    completion_criteria = models.TextField("เกณฑ์จบหน่วย", blank=True)
+    study_duration = models.PositiveIntegerField("เวลาเรียน (นาที)", default=0)
+    worksheet_title = models.CharField("ชื่อใบงาน", max_length=255, blank=True)
+    worksheet_body = models.TextField("คำสั่งใบงาน", blank=True)
+    worksheet_score = models.PositiveIntegerField("คะแนนเต็มใบงาน", default=10)
+    worksheet_ext = models.CharField("ชนิดไฟล์ที่รับ", max_length=50, default=".accdb",
+                                     help_text="คั่นด้วยจุลภาค เช่น .pdf,.docx")
+    published = models.BooleanField("เผยแพร่", default=True)
 
     class Meta:
-        verbose_name = "บทเรียน"
-        verbose_name_plural = "บทเรียน"
-        ordering = ["course", "lesson_no"]
-        unique_together = ("course", "lesson_no")
+        ordering = ["lesson_no"]
 
-    def __str__(self) -> str:
-        return f"{self.course.course_code} - บทที่ {self.lesson_no} {self.lesson_title}"
+    def __str__(self):
+        return f"หน่วยที่ {self.lesson_no} {self.lesson_title}"
+
+    @property
+    def extensions(self):
+        return [e.strip().lower() for e in self.worksheet_ext.split(",") if e.strip()]
+
+    @property
+    def unit_quiz(self):
+        return self.quizzes.first()
 
 
-class LessonFile(TimeStampedModel):
-    lesson = models.ForeignKey(
-        Lesson,
-        on_delete=models.CASCADE,
-        related_name="files",
-        verbose_name="บทเรียน",
-    )
-    file_name = models.CharField(max_length=255, verbose_name="ชื่อไฟล์")
-    file_type = models.CharField(max_length=50, blank=True, verbose_name="ชนิดไฟล์")
-    file = models.FileField(upload_to="lesson_files/", verbose_name="ไฟล์")
-    file_size = models.PositiveBigIntegerField(default=0, verbose_name="ขนาดไฟล์ (bytes)")
-    file_description = models.TextField(blank=True, verbose_name="คำอธิบายไฟล์")
-    uploaded_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="uploaded_lesson_files",
-        verbose_name="ผู้อัปโหลด",
-    )
+class LessonFile(models.Model):
+    lesson = models.ForeignKey(Lesson, models.CASCADE, related_name="files")
+    file_name = models.CharField("ชื่อที่แสดง", max_length=255)
+    file = models.FileField("ไฟล์", upload_to="lesson_files/")
 
     class Meta:
-        verbose_name = "ไฟล์บทเรียน"
-        verbose_name_plural = "ไฟล์บทเรียน"
-
-    def __str__(self) -> str:
-        return self.file_name
+        ordering = ["id"]
 
 
-class LessonComment(TimeStampedModel):
-    lesson = models.ForeignKey(
-        Lesson,
-        on_delete=models.CASCADE,
-        related_name="comments",
-        verbose_name="บทเรียน",
-    )
-    user = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
-        related_name="lesson_comments",
-        verbose_name="ผู้แสดงความคิดเห็น",
-    )
-    comment_text = models.TextField(verbose_name="ข้อความคอมเมนต์")
-    comment_status = models.CharField(
-        max_length=20,
-        choices=CommentStatusChoices.choices,
-        default=CommentStatusChoices.PENDING,
-        verbose_name="สถานะคอมเมนต์",
-    )
-    parent_comment = models.ForeignKey(
-        "self",
-        on_delete=models.CASCADE,
-        null=True,
-        blank=True,
-        related_name="replies",
-        verbose_name="คอมเมนต์แม่",
-    )
+class LessonPage(models.Model):
+    class Kind(models.TextChoices):
+        CONTENT = "content", "เนื้อหาและภาพ"
+        SLIDES = "slides", "สไลด์ (คั่นแต่ละแผ่นด้วยบรรทัด ---)"
+        VIDEO = "video", "วิดีโอสาธิต"
+        CHOICE = "choice", "กิจกรรม: เลือกตอบ"
+        MATCH = "match", "กิจกรรม: จับคู่"
+        DRAG = "drag", "กิจกรรม: ลากวาง"
+        PRACTICE = "practice", "กิจกรรม: ฝึกปฏิบัติใน Access"
+
+    lesson = models.ForeignKey(Lesson, models.CASCADE, related_name="pages")
+    order = models.PositiveIntegerField("ลำดับ")
+    title = models.CharField("ชื่อหน้า", max_length=255)
+    kind = models.CharField("รูปแบบ", max_length=20, choices=Kind.choices, default=Kind.CONTENT)
+    body = models.TextField("เนื้อหา (Markdown)", blank=True)
+    image = models.ImageField("ภาพประกอบ", upload_to="lesson_images/", blank=True)
+    video_url = models.URLField("ลิงก์วิดีโอ YouTube", blank=True)
+    items = models.TextField("รายการของกิจกรรม", blank=True)
+    hint = models.TextField("คำใบ้เมื่อตอบผิด", blank=True)
+    explanation = models.TextField("คำอธิบายเหตุผล", blank=True)
+    review_page = models.ForeignKey("self", models.SET_NULL, null=True, blank=True, related_name="+",
+                                    verbose_name="หน้าที่ให้ย้อนทบทวน")
 
     class Meta:
-        verbose_name = "คอมเมนต์บทเรียน"
-        verbose_name_plural = "คอมเมนต์บทเรียน"
-        ordering = ["created_at"]
+        ordering = ["lesson", "order", "id"]
 
-    def __str__(self) -> str:
-        return f"Comment by {self.user} on {self.lesson}"
+    def __str__(self):
+        return f"{self.lesson.lesson_no}.{self.order} {self.title}"
+
+    @property
+    def is_activity(self):
+        return self.kind in (self.Kind.CHOICE, self.Kind.MATCH, self.Kind.DRAG, self.Kind.PRACTICE)
 
 
-class Exercise(TimeStampedModel):
-    course = models.ForeignKey(
-        Course,
-        on_delete=models.CASCADE,
-        related_name="exercises",
-        verbose_name="รายวิชา",
-    )
-    lesson = models.ForeignKey(
-        Lesson,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="exercises",
-        verbose_name="บทเรียน",
-    )
-    exercise_title = models.CharField(max_length=255, verbose_name="ชื่อแบบฝึกหัด")
-    instruction = models.TextField(blank=True, verbose_name="คำชี้แจง")
-    full_score = models.DecimalField(max_digits=6, decimal_places=2, default=0, verbose_name="คะแนนเต็ม")
-    start_date = models.DateTimeField(blank=True, null=True, verbose_name="วันเริ่ม")
-    end_date = models.DateTimeField(blank=True, null=True, verbose_name="วันสิ้นสุด")
-    attachment_file = models.FileField(upload_to="exercise_attachments/", blank=True, null=True, verbose_name="ไฟล์แนบ")
-    publish_status = models.CharField(
-        max_length=20,
-        choices=PublishStatusChoices.choices,
-        default=PublishStatusChoices.DRAFT,
-        verbose_name="สถานะเผยแพร่",
-    )
+class ClassItem(models.Model):
+    """สวิตช์ของครูต่อห้อง: เปิดหน่วยหรือการสอบ กำหนดส่ง และอนุมัติให้เห็นคะแนน"""
+    class Kind(models.TextChoices):
+        PRETEST = "pretest", "แบบทดสอบก่อนเรียน"
+        UNIT = "unit", "หน่วยการเรียนรู้"
+        POSTTEST = "posttest", "แบบทดสอบหลังเรียน"
+        SKILL = "skill", "ประเมินทักษะรายบุคคล"
+
+    classroom = models.ForeignKey(ClassRoom, models.CASCADE, related_name="items")
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    lesson = models.ForeignKey(Lesson, models.CASCADE, null=True, blank=True)
+    is_open = models.BooleanField(default=False)
+    due_at = models.DateTimeField("กำหนดส่งใบงาน", null=True, blank=True)
+    released_at = models.DateTimeField("อนุมัติแสดงคะแนนเมื่อ", null=True, blank=True)
+    released_by = models.ForeignKey(settings.AUTH_USER_MODEL, models.SET_NULL, null=True, blank=True, related_name="+")
 
     class Meta:
-        verbose_name = "แบบฝึกหัด"
-        verbose_name_plural = "แบบฝึกหัด"
+        constraints = [
+            models.UniqueConstraint(fields=["classroom", "kind", "lesson"], name="uniq_class_unit"),
+            models.UniqueConstraint(fields=["classroom", "kind"], condition=models.Q(lesson=None),
+                                    name="uniq_class_item"),
+        ]
 
-    def __str__(self) -> str:
-        return self.exercise_title
-
-
-class ExerciseSubmission(TimeStampedModel):
-    exercise = models.ForeignKey(
-        Exercise,
-        on_delete=models.CASCADE,
-        related_name="submissions",
-        verbose_name="แบบฝึกหัด",
-    )
-    student = models.ForeignKey(
-        StudentProfile,
-        on_delete=models.CASCADE,
-        related_name="exercise_submissions",
-        verbose_name="นักเรียน",
-    )
-    answer_text = models.TextField(blank=True, verbose_name="ข้อความคำตอบ")
-    submission_file = models.FileField(upload_to="exercise_submissions/", blank=True, null=True, verbose_name="ไฟล์ที่ส่ง")
-    submitted_at = models.DateTimeField(blank=True, null=True, verbose_name="วันที่ส่ง")
-    score_received = models.DecimalField(max_digits=6, decimal_places=2, default=0, verbose_name="คะแนนที่ได้")
-    teacher_feedback = models.TextField(blank=True, verbose_name="ความเห็นจากครู")
-    review_status = models.CharField(
-        max_length=20,
-        choices=ReviewStatusChoices.choices,
-        default=ReviewStatusChoices.PENDING,
-        verbose_name="สถานะการตรวจ",
-    )
-
-    class Meta:
-        verbose_name = "การส่งแบบฝึกหัด"
-        verbose_name_plural = "การส่งแบบฝึกหัด"
-
-    def __str__(self) -> str:
-        return f"{self.student} - {self.exercise}"
+    def __str__(self):
+        return str(self.lesson) if self.lesson else self.get_kind_display()
 
 
-class Quiz(TimeStampedModel):
-    course = models.ForeignKey(
-        Course,
-        on_delete=models.CASCADE,
-        related_name="quizzes",
-        verbose_name="รายวิชา",
-    )
-    lesson = models.ForeignKey(
-        Lesson,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="quizzes",
-        verbose_name="บทเรียน",
-    )
-    quiz_title = models.CharField(max_length=255, verbose_name="ชื่อแบบทดสอบ")
-    quiz_type = models.CharField(
-        max_length=20,
-        choices=QuizTypeChoices.choices,
-        default=QuizTypeChoices.PRETEST,
-        verbose_name="ประเภทแบบทดสอบ",
-    )
-    quiz_description = models.TextField(blank=True, verbose_name="คำอธิบาย")
-    question_count = models.PositiveIntegerField(default=0, verbose_name="จำนวนข้อ")
-    full_score = models.DecimalField(max_digits=6, decimal_places=2, default=0, verbose_name="คะแนนเต็ม")
-    time_limit = models.PositiveIntegerField(default=0, verbose_name="เวลาที่กำหนด (นาที)")
-    shuffle_questions = models.BooleanField(default=False, verbose_name="สุ่มข้อสอบ")
-    shuffle_choices = models.BooleanField(default=False, verbose_name="สุ่มตัวเลือก")
-    show_result_immediately = models.BooleanField(default=False, verbose_name="แสดงผลคะแนนทันที")
-    publish_status = models.CharField(
-        max_length=20,
-        choices=PublishStatusChoices.choices,
-        default=PublishStatusChoices.DRAFT,
-        verbose_name="สถานะเผยแพร่",
-    )
+class Quiz(models.Model):
+    """ชุดหลัก (lesson ว่าง) ใช้ร่วมกันทั้งก่อนและหลังเรียน ส่วนชุดของหน่วยใช้คิด E1"""
+    lesson = models.ForeignKey(Lesson, models.CASCADE, null=True, blank=True, related_name="quizzes")
+    quiz_title = models.CharField("ชื่อแบบทดสอบ", max_length=255)
+    time_limit = models.PositiveIntegerField("เวลา (นาที)", default=60)
+    expected_count = models.PositiveIntegerField("จำนวนข้อตามแบบแผน", default=40)
+    approved_at = models.DateTimeField("ครูยืนยันชุดข้อสอบเมื่อ", null=True, blank=True)
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, models.SET_NULL, null=True, blank=True, related_name="+")
 
-    class Meta:
-        verbose_name = "แบบทดสอบ"
-        verbose_name_plural = "แบบทดสอบ"
-
-    def __str__(self) -> str:
+    def __str__(self):
         return self.quiz_title
 
+    @property
+    def locked(self):
+        """มีคนเริ่มทำแล้ว แก้ข้อสอบไม่ได้ เพื่อให้ทุกคนได้ชุดเดียวกัน"""
+        return self.attempts.exclude(status=QuizAttempt.Status.ABSENT).exists()
 
-class Question(TimeStampedModel):
-    quiz = models.ForeignKey(
-        Quiz,
-        on_delete=models.CASCADE,
-        related_name="questions",
-        verbose_name="แบบทดสอบ",
-    )
-    question_no = models.PositiveIntegerField(verbose_name="เลขข้อ")
-    question_text = models.TextField(verbose_name="คำถาม")
-    question_image = models.ImageField(upload_to="questions/", blank=True, null=True, verbose_name="รูปภาพประกอบ")
-    question_type = models.CharField(
-        max_length=30,
-        choices=QuestionTypeChoices.choices,
-        default=QuestionTypeChoices.MULTIPLE_CHOICE,
-        verbose_name="ประเภทคำถาม",
-    )
-    question_score = models.DecimalField(max_digits=6, decimal_places=2, default=1, verbose_name="คะแนน")
-    difficulty_level = models.PositiveSmallIntegerField(
-        default=1,
-        validators=[MinValueValidator(1), MaxValueValidator(5)],
-        verbose_name="ระดับความยาก",
-    )
-    explanation_text = models.TextField(blank=True, verbose_name="คำอธิบายเฉลย")
+
+class Question(models.Model):
+    quiz = models.ForeignKey(Quiz, models.CASCADE, related_name="questions")
+    question_no = models.PositiveIntegerField("ข้อที่")
+    question_text = models.TextField("คำถาม")
+    question_image = models.ImageField("ภาพประกอบ", upload_to="questions/", blank=True)
 
     class Meta:
-        verbose_name = "ข้อคำถาม"
-        verbose_name_plural = "ข้อคำถาม"
-        ordering = ["quiz", "question_no"]
-        unique_together = ("quiz", "question_no")
-
-    def __str__(self) -> str:
-        return f"{self.quiz} - ข้อ {self.question_no}"
+        ordering = ["question_no", "id"]
 
 
-class Choice(TimeStampedModel):
-    question = models.ForeignKey(
-        Question,
-        on_delete=models.CASCADE,
-        related_name="choices",
-        verbose_name="คำถาม",
-    )
-    choice_label = models.CharField(max_length=5, verbose_name="ตัวเลือก")
-    choice_text = models.TextField(verbose_name="ข้อความตัวเลือก")
-    is_correct = models.BooleanField(default=False, verbose_name="ถูกต้อง")
-    display_order = models.PositiveIntegerField(default=0, verbose_name="ลำดับตัวเลือก")
+class Choice(models.Model):
+    question = models.ForeignKey(Question, models.CASCADE, related_name="choices")
+    choice_text = models.TextField("ตัวเลือก")
+    is_correct = models.BooleanField(default=False)
 
     class Meta:
-        verbose_name = "ตัวเลือกคำตอบ"
-        verbose_name_plural = "ตัวเลือกคำตอบ"
-        ordering = ["question", "display_order"]
-
-    def __str__(self) -> str:
-        return f"{self.question} - {self.choice_label}"
+        ordering = ["id"]
 
 
-class QuizAttempt(TimeStampedModel):
-    quiz = models.ForeignKey(
-        Quiz,
-        on_delete=models.CASCADE,
-        related_name="attempts",
-        verbose_name="แบบทดสอบ",
-    )
-    student = models.ForeignKey(
-        StudentProfile,
-        on_delete=models.CASCADE,
-        related_name="quiz_attempts",
-        verbose_name="นักเรียน",
-    )
-    start_time = models.DateTimeField(verbose_name="เวลาเริ่ม")
-    submit_time = models.DateTimeField(blank=True, null=True, verbose_name="เวลาส่ง")
-    time_used = models.PositiveIntegerField(default=0, verbose_name="เวลาที่ใช้ (วินาที)")
-    score_received = models.DecimalField(max_digits=6, decimal_places=2, default=0, verbose_name="คะแนนที่ได้")
-    score_percent = models.DecimalField(max_digits=5, decimal_places=2, default=0, verbose_name="เปอร์เซ็นต์คะแนน")
-    attempt_status = models.CharField(
-        max_length=20,
-        choices=AttemptStatusChoices.choices,
-        default=AttemptStatusChoices.IN_PROGRESS,
-        verbose_name="สถานะการทำข้อสอบ",
-    )
-    answered_count = models.PositiveIntegerField(default=0, verbose_name="จำนวนข้อที่ตอบแล้ว")
-    unanswered_count = models.PositiveIntegerField(default=0, verbose_name="จำนวนข้อที่ยังไม่ตอบ")
+class QuizAttempt(models.Model):
+    class Phase(models.TextChoices):
+        PRETEST = "pretest", "ก่อนเรียน"
+        POSTTEST = "posttest", "หลังเรียน"
+        UNIT = "unit", "ระหว่างเรียน"
+
+    class Status(models.TextChoices):
+        IN_PROGRESS = "in_progress", "กำลังทำ"
+        SUBMITTED = "submitted", "ส่งแล้ว"
+        TIMEOUT = "timeout", "หมดเวลา"
+        ABSENT = "absent", "ครูยืนยันว่าไม่เข้าสอบ"
+
+    quiz = models.ForeignKey(Quiz, models.PROTECT, related_name="attempts")
+    student = models.ForeignKey(StudentProfile, models.CASCADE, related_name="attempts")
+    phase = models.CharField(max_length=10, choices=Phase.choices)
+    order = models.JSONField("ลำดับข้อและตัวเลือกที่สุ่มให้", default=list)
+    current = models.PositiveIntegerField("ข้อล่าสุด", default=0)
+    started_at = models.DateTimeField(default=timezone.now)
+    deadline = models.DateTimeField()
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.IN_PROGRESS)
+    score = models.PositiveIntegerField(null=True, blank=True)
+    full_score = models.PositiveIntegerField(default=0)
 
     class Meta:
-        verbose_name = "การทำแบบทดสอบ"
-        verbose_name_plural = "การทำแบบทดสอบ"
-
-    def __str__(self) -> str:
-        return f"{self.student} - {self.quiz}"
+        constraints = [
+            models.UniqueConstraint(fields=["student", "quiz", "phase"], name="one_attempt_per_phase"),
+        ]
 
 
-class StudentAnswer(TimeStampedModel):
-    attempt = models.ForeignKey(
-        QuizAttempt,
-        on_delete=models.CASCADE,
-        related_name="answers",
-        verbose_name="การทำแบบทดสอบ",
-    )
-    question = models.ForeignKey(
-        Question,
-        on_delete=models.CASCADE,
-        related_name="student_answers",
-        verbose_name="คำถาม",
-    )
-    choice = models.ForeignKey(
-        Choice,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="selected_answers",
-        verbose_name="ตัวเลือกที่เลือก",
-    )
-    is_correct = models.BooleanField(default=False, verbose_name="ตอบถูก")
-    answer_score = models.DecimalField(max_digits=6, decimal_places=2, default=0, verbose_name="คะแนนที่ได้")
-    answered_at = models.DateTimeField(blank=True, null=True, verbose_name="เวลาที่ตอบ")
-    answer_order = models.PositiveIntegerField(default=0, verbose_name="ลำดับการตอบ")
+class StudentAnswer(models.Model):
+    attempt = models.ForeignKey(QuizAttempt, models.CASCADE, related_name="answers")
+    question = models.ForeignKey(Question, models.PROTECT)
+    choice = models.ForeignKey(Choice, models.PROTECT)
+    answered_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        verbose_name = "คำตอบของนักเรียน"
-        verbose_name_plural = "คำตอบของนักเรียน"
-
-    def __str__(self) -> str:
-        return f"{self.attempt} - {self.question}"
+        constraints = [models.UniqueConstraint(fields=["attempt", "question"], name="one_answer_per_question")]
 
 
-class LearningProgress(TimeStampedModel):
-    student = models.ForeignKey(
-        StudentProfile,
-        on_delete=models.CASCADE,
-        related_name="learning_progress",
-        verbose_name="นักเรียน",
-    )
-    course = models.ForeignKey(
-        Course,
-        on_delete=models.CASCADE,
-        related_name="learning_progress",
-        verbose_name="รายวิชา",
-    )
-    lesson = models.ForeignKey(
-        Lesson,
-        on_delete=models.CASCADE,
-        related_name="learning_progress",
-        verbose_name="บทเรียน",
-    )
-    lesson_status = models.CharField(
-        max_length=20,
-        choices=LessonProgressChoices.choices,
-        default=LessonProgressChoices.NOT_STARTED,
-        verbose_name="สถานะบทเรียน",
-    )
-    progress_percent = models.DecimalField(max_digits=5, decimal_places=2, default=0, verbose_name="เปอร์เซ็นต์ความคืบหน้า")
-    started_at = models.DateTimeField(blank=True, null=True, verbose_name="วันที่เริ่มเรียน")
-    completed_at = models.DateTimeField(blank=True, null=True, verbose_name="วันที่เรียนจบ")
-    study_time_total = models.PositiveIntegerField(default=0, verbose_name="เวลาเรียนสะสม (วินาที)")
+class LearningProgress(models.Model):
+    student = models.ForeignKey(StudentProfile, models.CASCADE, related_name="progress")
+    lesson = models.ForeignKey(Lesson, models.CASCADE)
+    last_page = models.ForeignKey(LessonPage, models.SET_NULL, null=True, blank=True)
+    started_at = models.DateTimeField(default=timezone.now)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    seconds = models.PositiveIntegerField("เวลาเรียนสะสม", default=0)
+    chat_count = models.PositiveIntegerField("จำนวนครั้งที่ถามแชทบอท", default=0)
 
     class Meta:
-        verbose_name = "ความคืบหน้าการเรียน"
-        verbose_name_plural = "ความคืบหน้าการเรียน"
-        unique_together = ("student", "course", "lesson")
-
-    def __str__(self) -> str:
-        return f"{self.student} - {self.lesson}"
+        constraints = [models.UniqueConstraint(fields=["student", "lesson"], name="one_progress_per_lesson")]
 
 
-class GradeSummary(TimeStampedModel):
-    student = models.ForeignKey(
-        StudentProfile,
-        on_delete=models.CASCADE,
-        related_name="grade_summaries",
-        verbose_name="นักเรียน",
-    )
-    course = models.ForeignKey(
-        Course,
-        on_delete=models.CASCADE,
-        related_name="grade_summaries",
-        verbose_name="รายวิชา",
-    )
-    pretest_score = models.DecimalField(max_digits=6, decimal_places=2, default=0, verbose_name="คะแนนก่อนเรียน")
-    posttest_score = models.DecimalField(max_digits=6, decimal_places=2, default=0, verbose_name="คะแนนหลังเรียน")
-    exercise_score = models.DecimalField(max_digits=6, decimal_places=2, default=0, verbose_name="คะแนนแบบฝึกหัด")
-    total_score = models.DecimalField(max_digits=6, decimal_places=2, default=0, verbose_name="คะแนนรวม")
-    grade_level = models.CharField(max_length=10, blank=True, verbose_name="ระดับผลการเรียน")
+class PageProgress(models.Model):
+    student = models.ForeignKey(StudentProfile, models.CASCADE, related_name="page_progress")
+    page = models.ForeignKey(LessonPage, models.CASCADE)
+    done_at = models.DateTimeField(null=True, blank=True)
+    tries = models.PositiveIntegerField(default=0)
+    first_correct = models.BooleanField(null=True)
+    last_answer = models.JSONField(null=True, blank=True)
 
     class Meta:
-        verbose_name = "สรุปผลคะแนน"
-        verbose_name_plural = "สรุปผลคะแนน"
-        unique_together = ("student", "course")
-
-    def __str__(self) -> str:
-        return f"{self.student} - {self.course}"
+        constraints = [models.UniqueConstraint(fields=["student", "page"], name="one_progress_per_page")]
 
 
-class VisitStat(models.Model):
-    user = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="visit_stats",
-        verbose_name="ผู้ใช้",
-    )
-    visitor_id = models.CharField(max_length=100, blank=True, verbose_name="รหัสผู้เยี่ยมชม")
-    visited_at = models.DateTimeField(auto_now_add=True, verbose_name="วันที่เวลาเข้าชม")
-    page_url = models.CharField(max_length=255, verbose_name="หน้าเว็บ")
-    ip_address = models.GenericIPAddressField(blank=True, null=True, verbose_name="IP Address")
-    browser_name = models.CharField(max_length=100, blank=True, verbose_name="Browser")
-    device_type = models.CharField(max_length=100, blank=True, verbose_name="อุปกรณ์")
-    session_id = models.CharField(max_length=255, blank=True, verbose_name="Session ID")
-    duration_seconds = models.PositiveIntegerField(default=0, verbose_name="ระยะเวลา (วินาที)")
+class StudyDay(models.Model):
+    """การเข้าเรียนรายวัน"""
+    student = models.ForeignKey(StudentProfile, models.CASCADE, related_name="study_days")
+    date = models.DateField()
+    first_seen = models.DateTimeField(default=timezone.now)
+    last_seen = models.DateTimeField(default=timezone.now)
+    seconds = models.PositiveIntegerField(default=0)
 
     class Meta:
-        verbose_name = "สถิติการเข้าชม"
-        verbose_name_plural = "สถิติการเข้าชม"
-
-    def __str__(self) -> str:
-        return f"{self.page_url} - {self.visited_at}"
+        constraints = [models.UniqueConstraint(fields=["student", "date"], name="one_study_day")]
 
 
-class ChatbotLog(models.Model):
-    user = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="chatbot_logs",
-        verbose_name="ผู้ใช้",
-    )
-    session_id = models.CharField(max_length=255, blank=True, verbose_name="Session ID")
-    question_text = models.TextField(verbose_name="คำถาม")
-    answer_text = models.TextField(verbose_name="คำตอบ")
-    chat_time = models.DateTimeField(auto_now_add=True, verbose_name="วันที่เวลา")
-    page_name = models.CharField(max_length=255, blank=True, verbose_name="หน้าที่ถาม")
-    question_type = models.CharField(max_length=100, blank=True, verbose_name="ประเภทคำถาม")
-
-    class Meta:
-        verbose_name = "ประวัติ Chatbot"
-        verbose_name_plural = "ประวัติ Chatbot"
-        ordering = ["-chat_time"]
-
-    def __str__(self) -> str:
-        return f"{self.user} - {self.chat_time}"
+def skill_score(label):
+    return models.PositiveSmallIntegerField(label, null=True, blank=True,
+                                            validators=[MinValueValidator(0), MaxValueValidator(4)])
 
 
-class ExamAlert(models.Model):
-    attempt = models.ForeignKey(
-        QuizAttempt,
-        on_delete=models.CASCADE,
-        related_name="alerts",
-        verbose_name="การทำข้อสอบ",
-    )
-    student = models.ForeignKey(
-        StudentProfile,
-        on_delete=models.CASCADE,
-        related_name="exam_alerts",
-        verbose_name="นักเรียน",
-    )
-    quiz = models.ForeignKey(
-        Quiz,
-        on_delete=models.CASCADE,
-        related_name="alerts",
-        verbose_name="แบบทดสอบ",
-    )
-    alert_type = models.CharField(max_length=100, verbose_name="ประเภทความผิดปกติ")
-    alert_detail = models.TextField(blank=True, verbose_name="รายละเอียดเหตุการณ์")
-    alert_time = models.DateTimeField(auto_now_add=True, verbose_name="เวลาเกิดเหตุ")
-    risk_level = models.CharField(
-        max_length=20,
-        choices=AlertRiskLevelChoices.choices,
-        default=AlertRiskLevelChoices.LOW,
-        verbose_name="ระดับความเสี่ยง",
-    )
-    review_status = models.CharField(
-        max_length=20,
-        choices=AlertReviewStatusChoices.choices,
-        default=AlertReviewStatusChoices.NEW,
-        verbose_name="สถานะตรวจสอบ",
-    )
-    admin_note = models.TextField(blank=True, verbose_name="หมายเหตุจากแอดมิน")
+class SkillTask(models.Model):
+    """โจทย์ประเมินทักษะรายบุคคล (แถวเดียว)"""
+    title = models.CharField("ชื่องาน", max_length=255)
+    body = models.TextField("โจทย์ (Markdown)")
+    time_limit = models.PositiveIntegerField("เวลา (นาที)", default=120)
+
+
+class Work(models.Model):
+    """ใบงานของหน่วย หรืองานประเมินทักษะ (lesson ว่าง) ของนักเรียนหนึ่งคน"""
+    LATE_WINDOW = timedelta(hours=72)
+    REVISE_WINDOW = timedelta(days=3)
+    SKILLS = [
+        ("s1", "การออกแบบโครงสร้างฐานข้อมูล"),
+        ("s2", "การสร้างฐานข้อมูลและตารางข้อมูล"),
+        ("s3", "การกำหนดคีย์หลักและคีย์นอก"),
+        ("s4", "การสร้างความสัมพันธ์ระหว่างตาราง"),
+        ("s5", "การจัดการข้อมูลภายในฐานข้อมูล"),
+    ]
+    SKILL_PASS = 14
+
+    student = models.ForeignKey(StudentProfile, models.CASCADE, related_name="works")
+    lesson = models.ForeignKey(Lesson, models.PROTECT, null=True, blank=True)
+    started_at = models.DateTimeField("เริ่มประเมินทักษะเมื่อ", null=True, blank=True)
+    deadline = models.DateTimeField("หมดเวลาประเมินทักษะ", null=True, blank=True)
+    resend_until = models.DateTimeField("ครูอนุญาตให้ส่งซ้ำถึง", null=True, blank=True)
+    score = models.PositiveSmallIntegerField("คะแนน", null=True, blank=True)
+    s1 = skill_score("ด้านที่ 1")
+    s2 = skill_score("ด้านที่ 2")
+    s3 = skill_score("ด้านที่ 3")
+    s4 = skill_score("ด้านที่ 4")
+    s5 = skill_score("ด้านที่ 5")
+    machine_checked = models.BooleanField("ครูตรวจการปฏิบัติที่เครื่องแล้ว", default=False)
+    criteria_met = models.BooleanField("ผ่านเกณฑ์จบหน่วย", null=True)
+    feedback = models.TextField("ข้อเสนอแนะ", blank=True)
+    graded_at = models.DateTimeField(null=True, blank=True)
+    graded_by = models.ForeignKey(settings.AUTH_USER_MODEL, models.SET_NULL, null=True, blank=True, related_name="+")
+    returned_at = models.DateTimeField("ส่งคืนให้แก้เมื่อ", null=True, blank=True)
+    revision_feedback = models.TextField("ข้อเสนอแนะต่อฉบับแก้", blank=True)
 
     class Meta:
-        verbose_name = "แจ้งเตือนทุจริต"
-        verbose_name_plural = "แจ้งเตือนทุจริต"
-        ordering = ["-alert_time"]
+        constraints = [
+            models.UniqueConstraint(fields=["student", "lesson"], name="one_work_per_lesson"),
+            models.UniqueConstraint(fields=["student"], condition=models.Q(lesson=None), name="one_skill_work"),
+        ]
 
-    def __str__(self) -> str:
-        return f"{self.student} - {self.alert_type}"
+    @property
+    def is_skill(self):
+        return self.lesson_id is None
+
+    @property
+    def full_score(self):
+        return 20 if self.is_skill else self.lesson.worksheet_score
+
+    @property
+    def first_file(self):
+        return next((s for s in self.submissions.all() if s.revision == 0), None)
+
+    @property
+    def revised_file(self):
+        return next((s for s in self.submissions.all() if s.revision == 1), None)
+
+
+def submission_path(instance, filename):
+    # ไม่ใช้ชื่อนักเรียนหรือชื่อไฟล์เดิมในพาธ
+    return f"submissions/{uuid.uuid4().hex}{'.' + filename.rsplit('.', 1)[-1].lower() if '.' in filename else ''}"
+
+
+class Submission(models.Model):
+    work = models.ForeignKey(Work, models.CASCADE, related_name="submissions")
+    revision = models.PositiveSmallIntegerField(default=0, help_text="0 ฉบับแรก, 1 ฉบับแก้, 2 ขึ้นไป ส่งซ้ำเพราะระบบขัดข้อง")
+    file = models.FileField(upload_to=submission_path)
+    original_name = models.CharField(max_length=255)
+    size = models.PositiveBigIntegerField()
+    sha256 = models.CharField(max_length=64)
+    submitted_at = models.DateTimeField(default=timezone.now)
+    is_late = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["revision"]
+        constraints = [models.UniqueConstraint(fields=["work", "revision"], name="one_file_per_revision")]
+
+
+class ScoreLog(models.Model):
+    """ประวัติการให้และแก้คะแนน บันทึกเพิ่มอย่างเดียว"""
+    student = models.ForeignKey(StudentProfile, models.CASCADE, related_name="score_logs")
+    item = models.CharField(max_length=120)
+    old = models.CharField(max_length=120, blank=True)
+    new = models.CharField(max_length=120)
+    reason = models.CharField(max_length=500)
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, models.SET_NULL, null=True, related_name="+")
+    at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-at", "-id"]
+
+
+class KnowledgeItem(models.Model):
+    """คำถามที่พบบ่อยและคู่มือ Access ที่แชทบอทใช้อ้างอิง เพิ่มจากเนื้อหาบทเรียน"""
+    class Source(models.TextChoices):
+        FAQ = "faq", "คำถามที่พบบ่อย"
+        MANUAL = "manual", "คู่มือ Microsoft Access"
+
+    source = models.CharField("แหล่งข้อมูล", max_length=10, choices=Source.choices, default=Source.FAQ)
+    lesson = models.ForeignKey(Lesson, models.CASCADE, null=True, blank=True, verbose_name="หน่วย")
+    question = models.CharField("คำถามหรือหัวข้อ", max_length=300)
+    answer = models.TextField("คำตอบ")
+
+    class Meta:
+        ordering = ["lesson", "id"]
+
+
+class ChatMessage(models.Model):
+    student = models.ForeignKey(StudentProfile, models.CASCADE, related_name="chat_messages")
+    lesson = models.ForeignKey(Lesson, models.SET_NULL, null=True, blank=True)
+    from_student = models.BooleanField()
+    text = models.TextField()
+    refs = models.JSONField(default=list)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["id"]
+
+
+class TopicStat(models.Model):
+    """สถิติหัวข้อที่ถาม ไม่มีข้อมูลระบุตัวนักเรียน"""
+    date = models.DateField()
+    classroom = models.ForeignKey(ClassRoom, models.CASCADE)
+    research_group = models.CharField(max_length=20, choices=ResearchGroup.choices)
+    topic = models.CharField(max_length=80)
+    count = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["date", "classroom", "research_group", "topic"],
+                                               name="one_topic_stat")]
+
+
+class TeacherQuestion(models.Model):
+    student = models.ForeignKey(StudentProfile, models.CASCADE, related_name="teacher_questions")
+    lesson = models.ForeignKey(Lesson, models.SET_NULL, null=True, blank=True)
+    technical = models.BooleanField("ปัญหาทางเทคนิคระหว่างสอบ", default=False)
+    step = models.CharField("ขั้นตอนที่ติดปัญหา", max_length=300)
+    error_text = models.TextField("ข้อความแจ้งข้อผิดพลาด", blank=True)
+    message = models.TextField("รายละเอียด", blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    reply = models.TextField("คำตอบของครู", blank=True)
+    replied_at = models.DateTimeField(null=True, blank=True)
+    replied_by = models.ForeignKey(settings.AUTH_USER_MODEL, models.SET_NULL, null=True, blank=True, related_name="+")
+    seen = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class RightsRequest(models.Model):
+    """ครูขอปรับสิทธิ์ให้ผู้ดูแลระบบดำเนินการ รวมถึงแจ้งปัญหาสำรองข้อมูล"""
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, models.CASCADE, related_name="+")
+    detail = models.TextField("รายละเอียด")
+    created_at = models.DateTimeField(auto_now_add=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    answer = models.CharField("ผลการดำเนินการ", max_length=500, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
 
 
 class SystemSetting(models.Model):
-    site_name = models.CharField(max_length=255, default="DB Learning Online", verbose_name="ชื่อเว็บไซต์")
-    site_logo = models.ImageField(upload_to="settings/", blank=True, null=True, verbose_name="โลโก้")
-    footer_text = models.CharField(max_length=255, blank=True, verbose_name="ข้อความส่วนท้าย")
-    theme_color = models.CharField(max_length=20, blank=True, verbose_name="สีธีม")
-    chatbot_enabled = models.BooleanField(default=True, verbose_name="เปิดใช้งาน Chatbot")
-    registration_enabled = models.BooleanField(default=True, verbose_name="เปิดสมัครสมาชิก")
-    quiz_attempt_limit = models.PositiveIntegerField(default=1, verbose_name="จำนวนครั้งที่อนุญาตให้สอบ")
-    session_timeout = models.PositiveIntegerField(default=30, verbose_name="เวลาหมด Session (นาที)")
-    copyright_year = models.PositiveIntegerField(default=2026, verbose_name="ปีลิขสิทธิ์")
+    chatbot_enabled = models.BooleanField("เปิดใช้ DB Buddy", default=True)
+    chatbot_model = models.CharField("รุ่นของ ChatGPT", max_length=60, default="gpt-4o-mini")
+    chatbot_daily_limit = models.PositiveIntegerField("ถามได้สูงสุดต่อคนต่อวัน", default=80)
+    registration_enabled = models.BooleanField("เปิดให้นักเรียนสมัครเอง", default=True)
+    line_group_url = models.URLField("ลิงก์กลุ่ม LINE รายวิชา", blank=True)
+    research_chat_enabled = models.BooleanField(
+        "ให้ผู้วิจัยดูข้อความแชทที่ตัดข้อมูลระบุตัวตนแล้ว", default=False,
+        help_text="เปิดเฉพาะเมื่อแจ้งไว้ในโครงการวิจัยและแจ้งนักเรียนแล้ว")
+    chat_retention_days = models.PositiveIntegerField("เก็บข้อความแชทกี่วัน", default=30)
+    data_retention_days = models.PositiveIntegerField("เก็บคะแนน ไฟล์งาน และสถิติกี่วันหลังจบโครงการ", default=365)
+    project_end_date = models.DateField("วันสิ้นสุดโครงการวิจัย", null=True, blank=True)
+
+    @classmethod
+    def load(cls):
+        return cls.objects.get_or_create(pk=1)[0]
+
+
+class SystemLog(models.Model):
+    """เหตุการณ์ของระบบสำหรับผู้ดูแล ห้ามใส่ข้อความแชทหรือคะแนน"""
+    kind = models.CharField(max_length=30)
+    detail = models.CharField(max_length=500)
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, models.SET_NULL, null=True, blank=True, related_name="+")
+    at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        verbose_name = "การตั้งค่าระบบ"
-        verbose_name_plural = "การตั้งค่าระบบ"
-
-    def __str__(self) -> str:
-        return self.site_name
+        ordering = ["-at", "-id"]
 
 
-class Announcement(TimeStampedModel):
-    title = models.CharField(max_length=255, verbose_name="หัวข้อ")
-    description = models.TextField(verbose_name="รายละเอียด")
-    announce_date = models.DateTimeField(verbose_name="วันที่ประกาศ")
-    expire_date = models.DateTimeField(blank=True, null=True, verbose_name="วันที่หมดอายุ")
-    created_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="announcements",
-        verbose_name="ผู้ประกาศ",
-    )
-    publish_status = models.CharField(
-        max_length=20,
-        choices=PublishStatusChoices.choices,
-        default=PublishStatusChoices.DRAFT,
-        verbose_name="สถานะเผยแพร่",
-    )
-
-    class Meta:
-        verbose_name = "ประกาศ"
-        verbose_name_plural = "ประกาศ"
-        ordering = ["-announce_date"]
-
-    def __str__(self) -> str:
-        return self.title
+class GroupSummary(models.Model):
+    """ผลสรุประดับกลุ่มที่เก็บไว้หลังลบข้อมูลรายบุคคล"""
+    created_at = models.DateTimeField(auto_now_add=True)
+    data = models.JSONField()

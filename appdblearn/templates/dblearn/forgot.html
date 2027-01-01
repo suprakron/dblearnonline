@@ -1,0 +1,2 @@
+{% extends "dblearn/_sign.html" %}{% load ui %}{% block title %}ลืมรหัสผ่าน{% endblock %}
+{% block content %}<div class="head"><div><h1>ลืมรหัสผ่าน</h1><p>ระบบส่งลิงก์ใช้ครั้งเดียวไปที่อีเมลที่ยืนยันไว้ ลิงก์หมดอายุใน 15 นาที</p></div></div><form method="post">{% csrf_token %}{% fields form %}<button class="btn main-action">ส่งลิงก์</button></form><div class="note"><b>ไม่มีอีเมลหรือเข้าอีเมลไม่ได้</b><p>ติดต่อครูเป็นการส่วนตัว เมื่อครูยืนยันตัวตนแล้ว ผู้ดูแลระบบจะให้รหัสกู้บัญชี จากนั้น<a href="{% url 'redeem' %}">ใส่รหัสที่นี่</a></p></div>{% endblock %}

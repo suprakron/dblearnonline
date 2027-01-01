@@ -1,0 +1,1 @@
+{% load ui %}{% for t in topics %}<div style="margin-bottom:12px"><div class="row between"><span>{{ t.topic }}</span><b class="num">{{ t.total }} ครั้ง</b></div><div class="bar red"><i style="width:{{ t.total|percent_of:top }}%"></i></div></div>{% empty %}<p class="muted">ยังไม่มีการถาม</p>{% endfor %}

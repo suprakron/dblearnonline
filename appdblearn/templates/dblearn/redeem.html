@@ -1,0 +1,2 @@
+{% extends "dblearn/_sign.html" %}{% load ui %}{% block title %}เปิดใช้หรือกู้บัญชี{% endblock %}
+{% block content %}<div class="head"><div><h1>เปิดใช้หรือกู้บัญชี</h1><p>ใส่รหัสใช้ครั้งเดียวที่ได้จากครูหรือผู้ดูแลระบบ แล้วตั้งรหัสผ่านเอง</p></div></div><form method="post">{% csrf_token %}{% fields form %}<button class="btn main-action">ต่อไป</button></form>{% endblock %}

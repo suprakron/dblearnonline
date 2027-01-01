@@ -1,0 +1,5 @@
+{% extends "dblearn/base.html" %}{% load ui %}{% block title %}บัญชีของฉัน{% endblock %}{% block main_class %}narrow{% if not role %} center{% endif %}{% endblock %}
+{% block content %}<div class="head"><div><h1>บัญชีของฉัน</h1><p>{{ user }} ({{ user.username }}) {% if student %}ห้อง {{ student.classroom }}{% endif %}</p></div></div>
+<form class="card" method="post">{% csrf_token %}<h2>อีเมลสำหรับกู้รหัสผ่าน</h2><p>{% if user.email_verified %}<span class="chip ok">ยืนยันแล้ว</span>{% else %}<span class="chip warn">ยังไม่ยืนยัน</span>{% endif %}</p>{% fields email_form %}<button class="btn" name="what" value="email">{% if user.email_verified %}เปลี่ยนอีเมล{% else %}บันทึกและส่งลิงก์ยืนยัน{% endif %}</button></form>
+<form class="card" method="post">{% csrf_token %}<h2>เปลี่ยนรหัสผ่าน</h2>{% fields password_form %}<button class="btn" name="what" value="password">เปลี่ยนรหัสผ่าน</button></form>
+{% if student %}<p class="muted">ชื่อ รหัส หรือห้องไม่ถูกต้อง ให้แจ้งครูผู้สอน</p>{% endif %}{% endblock %}

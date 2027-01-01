@@ -1,0 +1,4 @@
+{% extends "dblearn/base.html" %}{% load ui %}{% block title %}{{ title }}{% endblock %}{% block main_class %}narrow{% endblock %}
+{% block content %}<div class="head"><h1>{{ title }}</h1></div><div class="card"><div class="figures"><div><b>{{ count }}</b><span>ข้อ</span></div><div><b>{{ quiz.time_limit }}</b><span>นาที</span></div><div><b>1</b><span>ครั้ง</span></div></div>
+<ul style="margin:20px 0"><li>เลือกตอบ 4 ตัวเลือก แต่ละคนได้ลำดับข้อไม่เหมือนกัน</li><li>คำตอบบันทึกทันทีที่เลือก ย้อนแก้ได้จนกว่าจะกดส่ง</li><li>ถ้าหลุด ให้เข้าสู่ระบบแล้วทำต่อจากเดิม เวลายังเดินต่อ</li><li>บทเรียนและ DB Buddy ปิดจนกว่าจะส่ง</li><li>คะแนนแสดงเมื่อครูอนุมัติ</li></ul>
+<form method="post" class="row">{% csrf_token %}<button class="btn main-action">เริ่มจับเวลาและทำข้อสอบ</button><a class="btn plain" href="{% url 'learn' %}">ยังไม่เริ่ม</a></form></div>{% endblock %}

@@ -1,0 +1,4 @@
+{% extends "dblearn/base.html" %}{% load ui %}{% block title %}{{ label }}{% endblock %}
+{% block content %}<div class="head"><div><h1>{{ label }}</h1><p>{{ rows|length }} จาก {{ expected }} คน</p></div></div><section class="card"><div class="row between"><h2>ข้อมูลรายคน</h2>{% include "dblearn/_exports.html" %}</div>{% include "dblearn/_scores.html" with anonymous=True %}<p class="muted small">Excel มีคะแนนแยกทุกองค์ประกอบและแผ่นสรุปสำหรับนำไปวิเคราะห์สถิติ</p></section>
+<section class="card"><h2>ก่อนเรียนเทียบกับหลังเรียน</h2>{% include "dblearn/_compare.html" %}</section>
+<div class="two"><section class="card"><h2>สรุปกลุ่ม</h2>{% include "dblearn/_summary.html" %}</section><section class="card"><h2>หัวข้อที่ถามบ่อย</h2>{% include "dblearn/_topics.html" %}</section></div>{% endblock %}
