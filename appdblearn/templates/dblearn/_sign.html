@@ -1,0 +1,3 @@
+{% extends "dblearn/base.html" %}
+{% block frame %}<div class="split"><aside class="art"><div>{% include "dblearn/_er.html" %}<h2>{% block art_title %}เรียนสร้างฐานข้อมูลจากร้านค้าหนึ่งร้าน{% endblock %}</h2><p>{% block art_text %}เริ่มจากตารางลูกค้า จนเชื่อมกับคำสั่งซื้อได้เองใน Microsoft Access{% endblock %}</p></div></aside>
+<main class="sign" id="main">{% include "dblearn/_messages.html" %}{% block content %}{% endblock %}</main></div>{% endblock %}

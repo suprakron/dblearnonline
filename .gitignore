@@ -44,3 +44,9 @@ static_collected/
 Thumbs.db
 ehthumbs.db
 Desktop.ini
+
+# DB Learning Online
+.secret_key
+backups/
+*.sqlite3-shm
+*.sqlite3-wal

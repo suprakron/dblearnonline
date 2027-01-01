@@ -1,0 +1,2 @@
+{% extends "dblearn/base.html" %}{% block title %}{{ title }}{% endblock %}{% block main_class %}narrow{% if not role %} center{% endif %}{% endblock %}
+{% block content %}<div class="card"><h1>{{ title }}</h1><p>{{ text }}</p><a class="btn main-action" href="{% if user.is_authenticated %}{% url 'dashboard' %}{% else %}{% url 'login' %}{% endif %}">{% if user.is_authenticated %}กลับหน้าของฉัน{% else %}ไปหน้าเข้าสู่ระบบ{% endif %}</a></div>{% endblock %}

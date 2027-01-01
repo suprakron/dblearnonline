@@ -1,0 +1,4 @@
+{% extends "dblearn/base.html" %}{% load ui %}{% block title %}รายงาน {{ room }}{% endblock %}
+{% block content %}{% include "dblearn/teacher/_tabs.html" %}<section class="card"><div class="row between"><h2>ผลรายคน</h2>{% include "dblearn/_exports.html" %}</div>{% include "dblearn/_scores.html" %}<p class="muted small">ขีด (–) คือยังไม่มีคะแนน ระบบไม่แทนด้วยศูนย์ ไฟล์ส่งออกมีคะแนนแบบทดสอบ ใบงาน และทักษะแยกทุกด้าน</p></section>
+<section class="card"><h2>ก่อนเรียนเทียบกับหลังเรียน</h2>{% include "dblearn/_compare.html" %}</section>
+<div class="two"><section class="card"><h2>สรุปทั้งห้อง</h2>{% include "dblearn/_summary.html" %}</section><section class="card"><h2>หัวข้อที่ถาม DB Buddy</h2>{% include "dblearn/_topics.html" %}<p class="muted small">สถิตินี้ไม่ระบุชื่อนักเรียน</p></section></div>{% endblock %}

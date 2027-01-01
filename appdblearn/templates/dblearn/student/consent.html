@@ -1,0 +1,5 @@
+{% extends "dblearn/base.html" %}{% load ui %}{% block title %}คำชี้แจง{% endblock %}{% block main_class %}narrow{% endblock %}
+{% block content %}<div class="head"><h1>อ่านก่อนเริ่มเรียน</h1></div>
+<div class="card"><h2>บทเรียนนี้เป็นอย่างไร</h2><p>เริ่มจากแบบทดสอบก่อนเรียน 40 ข้อ 60 นาที ต่อด้วย 3 หน่วย แล้วสอบหลังเรียนและประเมินทักษะ คะแนนก่อนเรียนใช้ดูพัฒนาการ ไม่มีเกณฑ์ผ่าน ทำเท่าที่รู้ได้เลย</p><p>คะแนนแสดงเมื่อครูอนุมัติ และไม่มีการแสดงเฉลยข้อสอบ</p></div>
+<div class="card"><h2>ข้อมูลที่ระบบเก็บเพื่อการเรียนและการวิจัย</h2>{% include "dblearn/_privacy_text.html" %}</div>
+{% if student.consent_at %}<p class="muted">รับทราบแล้วเมื่อ {{ student.consent_at|thtime }}</p>{% else %}<form class="card" method="post">{% csrf_token %}<label class="tick"><input type="checkbox" name="agree" value="1" required><span>อ่านคำชี้แจงและรับทราบวิธีเก็บข้อมูลแล้ว</span></label><button class="btn main-action" style="margin-top:10px">เริ่มเรียน</button></form>{% endif %}{% endblock %}

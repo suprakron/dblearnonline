@@ -1,170 +1,85 @@
-# คู่มือติดตั้งโปรเจกต์ DBLearn Online บน Windows
+# ติดตั้งและใช้งาน DB Learning Online
 
-## สิ่งที่ต้องโหลดก่อน
+คำสั่งเขียนสำหรับ Windows (Command Prompt) ส่วน Mac ให้ใช้ `python3` และ `source env/bin/activate`
 
-### 1. Python 3.11 (แนะนำ) หรือ 3.9+
-- ไปที่ https://www.python.org/downloads/
-- กด **Download Python 3.11.x** (ตัวล่าสุด)
-- ติดตั้ง → **ติ๊ก ✅ "Add Python to PATH"** ให้แน่ใจก่อนกด Install Now
+## 1. ติดตั้งครั้งแรก
 
-ตรวจสอบว่าติดตั้งสำเร็จ เปิด Command Prompt แล้วพิมพ์:
-```
-python --version
-```
-ต้องขึ้น `Python 3.11.x` หรือใกล้เคียง
+ติดตั้ง Python 3.11 จาก <https://www.python.org/downloads/> และติ๊ก **Add Python to PATH** จากนั้นเปิดโฟลเดอร์โปรเจกต์ใน Command Prompt
 
----
-
-## วิธีย้ายโปรเจกต์จากเครื่อง Mac มา Windows
-
-เนื่องจากไม่มี GitHub ให้ **copy โฟลเดอร์ `dblearnonline`** ทั้งหมดผ่าน USB หรือ Google Drive
-**ยกเว้น** โฟลเดอร์เหล่านี้ไม่ต้องเอามา (ไฟล์ Mac-specific):
-- โฟลเดอร์ `env/` (สร้างใหม่บน Windows)
-- ไฟล์ `__pycache__/` ทุกอัน
-
-โครงสร้างที่ต้องเอามา:
-```
-dblearnonline/
-├── appdblearn/
-│   ├── static/
-│   ├── templates/
-│   ├── migrations/
-│   ├── views.py
-│   ├── urls.py
-│   ├── models.py
-│   └── apps.py
-├── dblearnonline/
-│   ├── settings.py
-│   ├── urls.py
-│   └── wsgi.py
-├── manage.py
-├── db.sqlite3
-└── requirements.txt
-```
-
----
-
-## ขั้นตอนติดตั้งบน Windows
-
-### ขั้นตอนที่ 1 — เปิด Command Prompt (cmd)
-กด `Win + R` พิมพ์ `cmd` แล้วกด Enter
-
-### ขั้นตอนที่ 2 — เข้าไปในโฟลเดอร์โปรเจกต์
-```cmd
-cd C:\Users\ชื่อuser\Desktop\dblearnonline
-```
-> เปลี่ยน `ชื่อuser` ให้ตรงกับเครื่องตัวเอง เช่น `cd C:\Users\Student\Desktop\dblearnonline`
-
-### ขั้นตอนที่ 3 — สร้าง Virtual Environment
 ```cmd
 python -m venv env
-```
-จะมีโฟลเดอร์ `env` สร้างขึ้นมาในโฟลเดอร์โปรเจกต์
-
-### ขั้นตอนที่ 4 — เปิดใช้งาน Virtual Environment
-```cmd
 env\Scripts\activate
-```
-ถ้าสำเร็จจะเห็น `(env)` ขึ้นที่หน้า prompt เช่น:
-```
-(env) C:\Users\Student\Desktop\dblearnonline>
-```
-
-> **ถ้า error ว่า "cannot be loaded because running scripts is disabled":**
-> ให้เปิด PowerShell แบบ Administrator แล้วพิมพ์:
-> ```
-> Set-ExecutionPolicy RemoteSigned
-> ```
-> แล้วพิมพ์ `Y` กด Enter จากนั้นกลับมา cmd ทำขั้นตอนที่ 4 ใหม่
-
-### ขั้นตอนที่ 5 — ติดตั้ง packages ทั้งหมด
-```cmd
 pip install -r requirements.txt
-```
-รอสักครู่จนติดตั้งเสร็จทุกตัว
-
-### ขั้นตอนที่ 6 — สร้างฐานข้อมูล
-```cmd
+copy .env.example .env
 python manage.py migrate
+python manage.py setup_course
+python manage.py createsuperuser
 ```
 
-### ขั้นตอนที่ 7 — รันเซิร์ฟเวอร์
+- `setup_course` ใส่บทเรียน 3 หน่วย กิจกรรม ใบงาน โจทย์ทักษะ คลังความรู้ และข้อสอบ **ฉบับร่าง**
+- `createsuperuser` สร้างบัญชีผู้ดูแลระบบคนแรก
+
+เปิดระบบ:
+
 ```cmd
-python manage.py runserver
-```
-จะขึ้นข้อความแบบนี้:
-```
-Starting development server at http://127.0.0.1:8000/
-Quit the server with CTRL-BREAK.
+waitress-serve --port=8000 dblearnonline.wsgi:application
 ```
 
-### ขั้นตอนที่ 8 — เปิดเว็บไซต์
-เปิด Browser แล้วไปที่:
-```
-http://127.0.0.1:8000
-```
+แล้วเปิด <http://localhost:8000>
 
----
+## 2. ตั้งค่าใน `.env`
 
-## หน้าทั้งหมดในโปรเจกต์
+| ค่า | ใช้ทำอะไร |
+|---|---|
+| `OPENAI_API_KEY` | ให้ DB Buddy ตอบด้วย ChatGPT ถ้าเว้นว่างจะตอบจากคลังความรู้ของบทเรียน |
+| `DJANGO_ALLOWED_HOSTS` | ชื่อโดเมนหรือ IP ที่ใช้เปิดเว็บ เช่น `localhost,192.168.1.20` |
+| `DJANGO_HTTPS`, `DJANGO_CSRF_TRUSTED_ORIGINS` | เมื่อใช้ https ใส่ `1` และ `https://ชื่อเว็บ` |
+| `EMAIL_HOST` และค่าอีเมลอื่น | ส่งลิงก์ยืนยันอีเมลและลืมรหัสผ่าน ถ้าเว้นว่าง นักเรียนใช้รหัสกู้บัญชีจากครูแทน |
 
-| หน้า | URL |
-|------|-----|
-| หน้าแรก | http://127.0.0.1:8000/ |
-| เข้าสู่ระบบ | http://127.0.0.1:8000/login/ |
-| สมัครสมาชิก | http://127.0.0.1:8000/register/ |
-| คำอธิบายรายวิชา | http://127.0.0.1:8000/course_description/ |
-| บทเรียน (วิดีโอ Ep.7) | http://127.0.0.1:8000/lesson_detail/ |
-| แบบทดสอบก่อนเรียน | http://127.0.0.1:8000/pretest/ |
-| แบบทดสอบหลังเรียน | http://127.0.0.1:8000/posttest/ |
-| ผลการเรียน | http://127.0.0.1:8000/results/ |
-| Teacher Dashboard | http://127.0.0.1:8000/teacher/ |
+แก้ `.env` แล้วต้องปิดและเปิดระบบใหม่ ถ้าเปิดให้เข้าจากอินเทอร์เน็ต ต้องใช้ https เสมอ
 
----
+## 3. เตรียมก่อนเปิดเรียน
 
-## ครั้งต่อไปที่จะรันโปรเจกต์
+**ผู้ดูแลระบบ**
+1. เมนูบัญชีผู้ใช้: เพิ่มบัญชีครู ครูที่ทำวิจัยให้ติ๊ก “เป็นผู้วิจัยด้วย” ถ้าดูแลระบบเองให้ติ๊ก “เป็นผู้ดูแลระบบด้วย”
+2. เมนูห้องเรียน: เพิ่มห้อง เลือกครู และเลือกกลุ่มวิจัยของห้อง
 
-เปิด cmd แล้วพิมพ์ทีละบรรทัด:
+**ครู**
+1. เมนูบทเรียนและข้อสอบ: แทนข้อสอบร่างด้วยชุดที่ผ่านการตรวจคุณภาพ (นำเข้าจาก Excel ได้) แล้วกดยืนยันทุกชุด
+2. เพิ่มวิดีโอสาธิตในบทเรียนด้วยลิงก์ YouTube
+3. แท็บนักเรียนในห้อง: นำเข้ารายชื่อ แล้วเลือกสร้างบัญชีพร้อมรหัสเปิดใช้ หรือให้นักเรียนสมัครเองแล้วอนุมัติ
+4. แท็บเปิดเรียนและสอบ: เปิดทีละขั้น ตั้งกำหนดส่งใบงาน และอนุมัติแสดงคะแนน
+
+เปิดสอบหลังเรียนหรือประเมินทักษะแล้ว DB Buddy จะปิดสำหรับคนที่ยังทำไม่เสร็จ
+
+## 4. ใช้ทุกวัน
+
 ```cmd
-cd C:\Users\ชื่อuser\Desktop\dblearnonline
 env\Scripts\activate
-python manage.py runserver
+waitress-serve --port=8000 dblearnonline.wsgi:application
 ```
 
----
+**สำรองข้อมูล** เมนูสำรองและกู้คืนของผู้ดูแลระบบ ควรสำรองหลังสอบหรือหลังส่งงานทุกครั้ง แล้วดาวน์โหลดไปเก็บนอกเครื่อง ไฟล์นี้มีข้อมูลส่วนบุคคลของนักเรียน
 
-## แก้ปัญหาที่พบบ่อย
+**ย้ายเครื่อง** ติดตั้งตามข้อ 1 ที่เครื่องใหม่ แล้วกู้คืนจากไฟล์สำรอง
 
-**ปัญหา:** `python` ไม่รู้จัก
-**แก้:** ติดตั้ง Python ใหม่และติ๊ก "Add Python to PATH"
+## 5. ลองใช้ด้วยข้อมูลสมมติ
 
-**ปัญหา:** `pip install` ช้ามาก หรือ timeout
-**แก้:** เปลี่ยน mirror เป็นของไทย:
+ทำในสำเนาอีกโฟลเดอร์หนึ่งเท่านั้น หลังรัน `setup_course`:
+
 ```cmd
-pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
+python manage.py seed_demo
 ```
 
-**ปัญหา:** Port 8000 ถูกใช้งานอยู่แล้ว
-**แก้:** เปลี่ยน port:
-```cmd
-python manage.py runserver 8080
-```
-แล้วเปิด http://127.0.0.1:8080
+ได้ 2 ห้องพร้อมคะแนนตัวอย่าง เข้าด้วย `demo_teacher`, `demo_admin`, `D1034` (ยังไม่เริ่มเรียน) หรือ `D1001` (เรียนจบแล้ว) รหัสผ่าน `demo-Access-2569`
 
-**ปัญหา:** หน้าเว็บแสดงผิด / CSS ไม่โหลด
-**แก้:** กด `Ctrl + Shift + R` เพื่อ hard refresh ใน browser
+## 6. แก้ปัญหา
 
-**ปัญหา:** `No module named 'django'`
-**แก้:** ตรวจสอบว่า activate env แล้ว ต้องเห็น `(env)` อยู่หน้า prompt
-
----
-
-## โครงสร้าง packages ที่ใช้
-
-| Package | เวอร์ชัน | หน้าที่ |
-|---------|---------|--------|
-| Django | 4.2.30 | Web framework หลัก |
-| asgiref | 3.11.1 | ASGI support |
-| sqlparse | 0.5.5 | SQL formatter (Django ใช้) |
-| pillow | 11.3.0 | จัดการรูปภาพ |
-| typing_extensions | 4.15.0 | Type hints |
+| อาการ | วิธีแก้ |
+|---|---|
+| ไม่รู้จักคำสั่ง `python` | ติดตั้ง Python ใหม่และติ๊ก Add Python to PATH |
+| `No module named django` | รัน `env\Scripts\activate` ก่อน |
+| หน้าเว็บขึ้น Bad Request (400) | เพิ่มชื่อหรือ IP ที่ใช้เปิดเว็บใน `DJANGO_ALLOWED_HOSTS` |
+| เครื่องอื่นเปิดไม่ได้ | อนุญาตพอร์ต 8000 ใน Windows Firewall |
+| พอร์ต 8000 ถูกใช้อยู่ | เปลี่ยนเลขใน `--port=8080` |
+| DB Buddy ต่อ ChatGPT ไม่ได้ | เมนูแชทบอทและระบบ กดทดสอบการเชื่อมต่อ |

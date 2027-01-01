@@ -1,0 +1,9 @@
+{% load ui %}{% if chat.on %}
+<section class="chat" hidden data-url="{% url 'chat' %}" aria-label="DB Buddy">
+  <header>{% icon "chat" 22 %}<h2>DB Buddy</h2><button type="button" aria-label="ปิดแชท">{% icon "x" %}</button></header>
+  <div class="log" role="log" aria-live="polite"></div>
+  <form id="chat-form">{% csrf_token %}<label class="sr" for="chat-text">ข้อความถึง DB Buddy</label><textarea id="chat-text" maxlength="1000" placeholder="พิมพ์คำถามหรือวางข้อความ error"></textarea><button class="btn main-action" aria-label="ส่ง">{% icon "send" %}</button></form>
+  <div class="foot"><span>ตอบผิดได้ ไม่ต้องใส่ข้อมูลส่วนตัว</span><a class="to-teacher" href="{% url 'contact' %}">ติดต่อครูผู้สอน</a></div>
+</section>
+<button class="fab" aria-expanded="false">{% icon "chat" 22 %}DB Buddy</button>
+{% else %}<div class="fab off" title="{{ chat.why }}">{% icon "lock" 20 %}<span class="small">{{ chat.why }}</span></div>{% endif %}

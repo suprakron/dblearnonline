@@ -1,0 +1,6 @@
+{% autoescape off %}มีคำขอตั้งรหัสผ่านใหม่สำหรับบัญชี {{ user.get_username }}
+
+กดลิงก์นี้ภายใน 15 นาที ใช้ได้ครั้งเดียว:
+{{ protocol }}://{{ domain }}{% url 'password_reset_confirm' uidb64=uid token=token %}
+
+ถ้าคุณไม่ได้ขอ ไม่ต้องทำอะไร รหัสผ่านเดิมยังใช้ได้{% endautoescape %}

@@ -1,0 +1,33 @@
+{% load ui %}{% with v=request.resolver_match.url_name %}
+{% if role == "student" %}
+<a href="{% url 'learn' %}"{% if v == "learn" %} class="on"{% endif %}>{% icon "home" %}เส้นทางเรียน</a>
+<h4>หน่วยการเรียนรู้</h4>
+{% for l in menu_lessons %}<a href="{% url 'unit' l.lesson_no %}"{% if lesson.pk == l.pk %} class="on"{% endif %}>{% icon "book" %}หน่วยที่ {{ l.lesson_no }}</a>{% endfor %}
+<h4>ผลและความช่วยเหลือ</h4>
+<a href="{% url 'results' %}"{% if v == "results" %} class="on"{% endif %}>{% icon "chart" %}ผลการเรียน</a>
+<a href="{% url 'contact' %}"{% if v == "contact" %} class="on"{% endif %}>{% icon "chat" %}ติดต่อครูผู้สอน{% if unread_replies %}<span class="badge">{{ unread_replies }}</span>{% endif %}</a>
+{% elif role == "teacher" %}
+<a href="{% url 'teacher' %}"{% if v == "teacher" %} class="on"{% endif %}>{% icon "home" %}ภาพรวม</a>
+{% for r in user.classrooms.all %}<a href="{% url 't_room' r.pk %}"{% if room.pk == r.pk %} class="on"{% endif %}>{% icon "users" %}{{ r.name }}</a>{% endfor %}
+<a href="{% url 't_questions' %}"{% if v == "t_questions" %} class="on"{% endif %}>{% icon "chat" %}คำถามนักเรียน{% if open_questions %}<span class="badge">{{ open_questions }}</span>{% endif %}</a>
+<h4>เนื้อหา</h4>
+<a href="{% url 't_lessons' %}"{% if v == "t_lessons" or v == "t_lesson" or v == "t_quiz" %} class="on"{% endif %}>{% icon "book" %}บทเรียนและข้อสอบ</a>
+<a href="{% url 't_knowledge' %}"{% if v == "t_knowledge" %} class="on"{% endif %}>{% icon "file" %}คลังความรู้ DB Buddy</a>
+<h4>ระบบ</h4>
+<a href="{% url 't_requests' %}"{% if v == "t_requests" %} class="on"{% endif %}>{% icon "shield" %}แจ้งผู้ดูแลระบบ</a>
+{% elif role == "researcher" %}
+<a href="{% url 'research' %}"{% if v == "research" %} class="on"{% endif %}>{% icon "flask" %}ผลการวิจัย</a>
+<h4>ชุดข้อมูลแยกกลุ่ม</h4>
+{% for g, label in research_groups %}<a href="{% url 'r_group' g %}"{% if value == g and v == "r_group" %} class="on"{% endif %}>{% icon "table" %}{{ label }}</a>{% endfor %}
+<h4>ข้อมูลส่วนบุคคล</h4>
+<a href="{% url 'r_chats' %}"{% if v == "r_chats" %} class="on"{% endif %}>{% icon "chat" %}ข้อความแชท</a>
+<a href="{% url 'r_data' %}"{% if v == "r_data" %} class="on"{% endif %}>{% icon "clock" %}ระยะเวลาเก็บข้อมูล</a>
+{% else %}
+<a href="{% url 'sysadmin' %}"{% if v == "sysadmin" %} class="on"{% endif %}>{% icon "home" %}ภาพรวมระบบ</a>
+<a href="{% url 'a_users' %}"{% if v == "a_users" %} class="on"{% endif %}>{% icon "user" %}บัญชีผู้ใช้</a>
+<a href="{% url 'a_rooms' %}"{% if v == "a_rooms" %} class="on"{% endif %}>{% icon "users" %}ห้องเรียน</a>
+<a href="{% url 'a_codes' %}"{% if v == "a_codes" %} class="on"{% endif %}>{% icon "lock" %}กู้บัญชี</a>
+<a href="{% url 'a_rights' %}"{% if v == "a_rights" %} class="on"{% endif %}>{% icon "shield" %}คำขอจากครู</a>
+<a href="{% url 'a_chatbot' %}"{% if v == "a_chatbot" %} class="on"{% endif %}>{% icon "gear" %}แชทบอทและระบบ</a>
+<a href="{% url 'a_backups' %}"{% if v == "a_backups" %} class="on"{% endif %}>{% icon "download" %}สำรองและกู้คืน</a>
+{% endif %}{% endwith %}

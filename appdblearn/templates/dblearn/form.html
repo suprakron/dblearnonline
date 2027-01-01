@@ -1,0 +1,5 @@
+{% extends "dblearn/base.html" %}{% load ui %}{% block title %}{{ title }}{% endblock %}{% block main_class %}narrow{% endblock %}
+{% block content %}<a class="crumb" href="{% url back %}">{% icon "left" 16 %}กลับ</a>
+<div class="head"><div><h1>{{ title }}</h1>{% if intro %}<p>{{ intro }}</p>{% endif %}</div></div>
+<form class="card" method="post" enctype="multipart/form-data">{% csrf_token %}{% fields form %}<button class="btn main-action">{{ button }}</button></form>
+{% if danger %}<form method="post" data-confirm="{{ danger }}? ย้อนกลับไม่ได้">{% csrf_token %}<button class="btn" name="what" value="delete">{{ danger }}</button></form>{% endif %}{% endblock %}

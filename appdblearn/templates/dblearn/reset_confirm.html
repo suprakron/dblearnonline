@@ -1,0 +1,2 @@
+{% extends "dblearn/base.html" %}{% load ui %}{% block title %}ตั้งรหัสผ่าน{% endblock %}
+{% block content %}<div class="center" style="max-width:480px">{% if validlink %}<div class="head"><h1>ตั้งรหัสผ่านใหม่</h1></div><form class="card" method="post">{% csrf_token %}{% fields form %}<button class="btn main-action">บันทึกรหัสผ่าน</button></form>{% else %}<div class="card"><h1>ลิงก์ใช้ไม่ได้แล้ว</h1><p>ลิงก์หมดอายุหรือถูกใช้ไปแล้ว</p><a class="btn main-action" href="{% url 'forgot' %}">ขอลิงก์ใหม่</a></div>{% endif %}</div>{% endblock %}
